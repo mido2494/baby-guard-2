@@ -1,0 +1,15 @@
+{
+  "name": "baby-guard",
+  "version": "1.0.0",
+  "description": "Baby Guard - Two-phone baby cry monitor",
+  "scripts": {
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor-community/admob": "^6.0.0"
+  }
+}
