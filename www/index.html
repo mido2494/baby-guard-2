@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Baby Guard</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #121a2b;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 84px;
+    }
+    .wrap { max-width: 540px; width: 100%; margin: 0 auto; padding: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    p { margin: 0; color: var(--muted); font-size: .95rem; line-height: 1.5; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: .82rem;
+      background: rgba(56,189,248,.14);
+      color: var(--accent);
+      margin-top: 12px;
+    }
+    .row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    button, input {
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14);
+      padding: 12px 14px;
+      font-size: 1rem;
+    }
+    input {
+      flex: 1;
+      min-width: 140px;
+      background: #0b101c;
+      color: var(--text);
+      text-align: center;
+      letter-spacing: 3px;
+    }
+    button {
+      flex: 1;
+      background: var(--accent);
+      color: #06101a;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+    }
+    button.secondary { background: #1e293b; color: var(--text); flex: 0 0 auto; }
+    button.danger { background: var(--danger); color: #fff; }
+    .status-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #0b101c;
+      font-size: .94rem;
+      line-height: 1.5;
+    }
+    .alert {
+      background: rgba(239,68,68,.22);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+    }
+    .ok-text { color: var(--ok); }
+    .web-banner-placeholder {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      background: #111827;
+      border-top: 1px solid rgba(255,255,255,.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: .85rem;
+    }
+    .is-native-app .web-banner-placeholder { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Baby Guard</h1>
+      <p>مراقبة بكاء الطفل بين هاتفين عبر Firebase Realtime Database مع احتياطي محلي فوري.</p>
+      <div class="badge" id="modeBadge">جاري فحص وضع الربط...</div>
+    </div>
+
+    <div class="card">
+      <label for="roomInput">كود الغرفة (6 أرقام)</label>
+      <div class="row">
+        <input id="roomInput" maxlength="6" placeholder="123456" inputmode="numeric" />
+        <button id="randomBtn" class="secondary" type="button">كود عشوائي</button>
+      </div>
+      <div class="row">
+        <button id="babyBtn" type="button">هاتف الطفل (إرسال)</button>
+        <button id="parentBtn" class="secondary" type="button">هاتف الأهل (مراقبة)</button>
+      </div>
+      <div class="row">
+        <button id="testCryBtn" class="danger" type="button">إرسال تنبيه بكاء الآن</button>
+        <button id="stopBtn" class="secondary" type="button">إيقاف</button>
+      </div>
+      <div class="status-box" id="statusBox">اختر الكود ثم اضغط على الدور المناسب للبدء.</div>
+    </div>
+  </div>
+
+  <div class="web-banner-placeholder">مساحة بانر AdMob السفلي (تُستبدل داخل APK)</div>
+
+  <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDdwTfEVXcunj4JVKaSEMqZSHHhgBgeIfU",
+      authDomain: "baby-guard-4b7a3.firebaseapp.com",
+      databaseURL: "https://baby-guard-4b7a3-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "baby-guard-4b7a3",
+      storageBucket: "baby-guard-4b7a3.firebasestorage.app",
+      messagingSenderId: "371141251217",
+      appId: "1:371141251217:web:07e007a3495bb3c619af30"
+    };
+
+    const ADMOB_CONFIG = {
+      bannerAdId: "ca-app-pub-3076023567306694/4897085839"
+    };
+
+    const roomInput = document.getElementById("roomInput");
+    const statusBox = document.getElementById("statusBox");
+    const modeBadge = document.getElementById("modeBadge");
+    const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("baby_guard_bus") : null;
+
+    let pollTimer = null;
+    let heartbeatTimer = null;
+    let lastAlertAt = 0;
+
+    function isFirebaseConfigured() {
+      return Boolean(FIREBASE_CONFIG.databaseURL && FIREBASE_CONFIG.databaseURL.startsWith("https://"));
+    }
+
+    modeBadge.textContent = isFirebaseConfigured()
+      ? "الوضع: Firebase سحابي + احتياطي محلي"
+      : "الوضع: ربط محلي فقط";
+
+    function getRoomCode() {
+      const val = (roomInput.value || "").trim();
+      return /^\d{6}$/.test(val) ? val : null;
+    }
+
+    function setStatus(html, isAlert = false) {
+      statusBox.innerHTML = html;
+      statusBox.classList.toggle("alert", isAlert);
+    }
+
+    function playAlertSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.55);
+      } catch (_) {}
+    }
+
+    async function pushSignal(room, payload) {
+      const localKey = "baby_guard_room_" + room;
+      localStorage.setItem(localKey, JSON.stringify(payload));
+      if (channel) channel.postMessage({ room, payload });
+
+      if (!isFirebaseConfigured()) return;
+      const base = FIREBASE_CONFIG.databaseURL.replace(/\/$/, "");
+      const url = `${base}/rooms/${room}.json?auth=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
+      try {
+        await fetch(`${base}/rooms/${room}.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch (_) {
+        // السقوط التلقائي إلى التخزين المحلي عند انقطاع الشبكة
+      }
+    }
+
+    async function pullSignal(room) {
+      if (isFirebaseConfigured()) {
+        const base = FIREBASE_CONFIG.databaseURL.replace(/\/$/, "");
+        try {
+          const res = await fetch(`${base}/rooms/${room}.json`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data) return data;
+          }
+        } catch (_) {}
+      }
+      const raw = localStorage.getItem("baby_guard_room_" + room);
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    function clearTimers() {
+      clearInterval(pollTimer);
+      clearInterval(heartbeatTimer);
+      pollTimer = null;
+      heartbeatTimer = null;
+    }
+
+    document.getElementById("randomBtn").addEventListener("click", () => {
+      roomInput.value = String(Math.floor(100000 + Math.random() * 900000));
+    });
+
+    document.getElementById("babyBtn").addEventListener("click", async () => {
+      const room = getRoomCode();
+      if (!room) return setStatus("اكتب كود غرفة مكوّن من 6 أرقام أولاً.", true);
+      clearTimers();
+      setStatus(`وضع <strong>هاتف الطفل</strong> نشط على الغرفة <code>${room}</code> — يرسل نبضات كل 5 ثوانٍ.`);
+      await pushSignal(room, { type: "heartbeat", at: Date.now() });
+      heartbeatTimer = setInterval(() => {
+        pushSignal(room, { type: "heartbeat", at: Date.now() });
+      }, 5000);
+    });
+
+    document.getElementById("testCryBtn").addEventListener("click", async () => {
+      const room = getRoomCode();
+      if (!room) return setStatus("اكتب كود غرفة مكوّن من 6 أرقام أولاً.", true);
+      await pushSignal(room, { type: "cry_alert", at: Date.now() });
+      setStatus(`تم إرسال <strong class="alert">تنبيه بكاء</strong> إلى الغرفة <code>${room}</code>.`, false);
+    });
+
+    document.getElementById("parentBtn").addEventListener("click", () => {
+      const room = getRoomCode();
+      if (!room) return setStatus("اكتب كود غرفة مكوّن من 6 أرقام أولاً.", true);
+      clearTimers();
+      setStatus(`وضع <strong>هاتف الأهل</strong> يراقب الغرفة <code>${room}</code>...`);
+
+      const handlePayload = (data) => {
+        if (!data || !data.at) return;
+        const timeText = new Date(data.at).toLocaleTimeString("ar-EG");
+        if (data.type === "cry_alert" && (Date.now() - data.at) < 120000) {
+          setStatus(`<strong>تنبيه بكاء في الغرفة ${room}!</strong> (${timeText})`, true);
+          if (Date.now() - lastAlertAt > 4000) {
+            lastAlertAt = Date.now();
+            playAlertSound();
+            if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+          }
+        } else {
+          setStatus(`<span class="ok-text">متصل بالغرفة ${room}</span> — آخر نبضة: ${timeText}`, false);
+        }
+      };
+
+      const check = async () => handlePayload(await pullSignal(room));
+      check();
+      pollTimer = setInterval(check, 2500);
+
+      if (channel) {
+        channel.onmessage = (ev) => {
+          if (ev.data && ev.data.room === room) handlePayload(ev.data.payload);
+        };
+      }
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      clearTimers();
+      setStatus("تم إيقاف الإرسال والمراقبة.");
+    });
+
+    async function initNativeAdMob() {
+      const cap = window.Capacitor;
+      const admob = cap && cap.Plugins && cap.Plugins.AdMob;
+      if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+      document.body.classList.add("is-native-app");
+      if (!admob) return;
+      try {
+        await admob.initialize({});
+        await admob.showBanner({
+          adId: ADMOB_CONFIG.bannerAdId,
