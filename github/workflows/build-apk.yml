@@ -39,16 +39,13 @@ jobs:
             npx cap add android
           fi
 
-      - name: Inject AdMob App ID in AndroidManifest.xml
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
-            python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p, encoding="utf-8").read()
-          tag = """        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3076023567306694~6260946421" />
+     - name: Inject AdMob App ID in AndroidManifest.xml
+    run: |
+      MANIFEST="android/app/src/main/AndroidManifest.xml"
+      if [ -f "$MANIFEST" ] && ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
+        sed -i 's|</application>|        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3076023567306694~6260946421" />\n    </application>|g' "$MANIFEST"
+      fi
+      grep -n "APPLICATION_ID" "$MANIFEST" || echo "WARNING: APPLICATION_ID NOT FOUND!"
     </application>"""
           if "</application>" in s:
               s = s.replace("</application>", tag, 1)
