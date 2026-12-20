@@ -1,0 +1,8 @@
+{
+  "appId": "com.babyguard.app",
+  "appName": "Baby Guard",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
